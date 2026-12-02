@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>人物补全编辑器 · 2015版</title>
+<style>html,body{margin:0;background:#f5f5f7;color:#1c1c1e;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;font-size:16px;-webkit-text-size-adjust:100%}
+textarea,input,select,button{font-size:16px;font-family:inherit}
+#boot{max-width:640px;margin:40px auto;padding:20px;line-height:1.6}
+#boot b{display:block;font-size:20px;margin-bottom:8px}</style></head>
+<body><div id="root"><div id="boot"><b>人物补全编辑器 · 2015版</b><span id="bootmsg">正在连接服务器…</span></div></div>
+<script>
+(function () {
+  // This page holds NO novel data and NO access key. The key is read from the link (#k=...) and kept only in this browser.
+  var OWNER = "chuanzhi112233-droid", REPO = "chuanzhi112233-droid.github.io", FILE = "n2015/api.txt";
+  var TK = "h15-token", OK = "h15-origin", AK = "h15-appjs", CK = "harem2015-server-cache-v1";
+  var H = { "X-Pinggy-No-Screen": "1" };
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  function msg(t) { var el = document.getElementById("bootmsg"); if (el) el.textContent = t; }
+  function token() {
+    var m = (location.hash || "").match(/[#&]k=([A-Za-z0-9_-]{20,})/);
+    if (m) { ls(TK, m[1]); return m[1]; }
+    return ls(TK);
+  }
+  function tfetch(url, opt, ms) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    opt = opt || {}; if (ctl) opt.signal = ctl.signal; opt.cache = "no-store";
+    var t = setTimeout(function () { if (ctl) ctl.abort(); }, ms || 12000);
+    return fetch(url, opt).then(function (r) { clearTimeout(t); if (!r.ok) throw new Error("HTTP " + r.status); return r; }, function (e) { clearTimeout(t); throw e; });
+  }
+  function clean(t) { t = (t || "").trim().replace(/\/+$/, ""); return /^https?:\/\/[A-Za-z0-9.:-]+$/.test(t) ? t : null; }
+  function sources() {
+    var ts = "t=" + Date.now();
+    var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    var s = [];
+    if (!local) {
+      s.push(function () { return tfetch("https://api.github.com/repos/" + OWNER + "/" + REPO + "/contents/" + FILE + "?ref=main&" + ts, { headers: { Accept: "application/vnd.github.raw" } }, 8000).then(function (r) { return r.text(); }); });
+      s.push(function () { return tfetch("https://raw.githubusercontent.com/" + OWNER + "/" + REPO + "/main/" + FILE + "?" + ts, {}, 8000).then(function (r) { return r.text(); }); });
+    }
+    s.push(function () { return tfetch("api.txt?" + ts, {}, 8000).then(function (r) { return r.text(); }); });
+    return s;
+  }
+  // Ask every source for the current server address; prefer one that actually answers.
+  function discover(tk) {
+    var cands = [];
+    var list = sources();
+    return list.reduce(function (p, f) {
+      return p.then(function () { return f().then(function (t) { var o = clean(t); if (o && cands.indexOf(o) < 0) cands.push(o); }, function () {}); });
+    }, Promise.resolve()).then(function () {
+      var old = ls(OK); if (old && cands.indexOf(old) < 0) cands.push(old);
+      var i = 0;
+      function next() {
+        if (i >= cands.length) throw new Error("no server");
+        var o = cands[i++];
+        return tfetch(o + "/e/" + tk + "/api/data", { headers: H }, 10000).then(function (r) { return r.json(); }).then(function (data) { ls(OK, o); return { origin: o, data: data }; }, next);
+      }
+      return next();
+    });
+  }
+  function run(js) { var s = document.createElement("script"); s.text = js; document.body.appendChild(s); }
+  var tk = token();
+  if (!tk) { msg("这个链接不完整（缺少钥匙）。请用我发给你的完整收藏链接打开一次，之后这台手机就记住了。"); return; }
+  window.__REDISCOVER__ = function () {
+    return discover(tk).then(function (r) { window.__API__ = r.origin + "/e/" + tk + "/"; return window.__API__; });
+  };
+  var tries = 0;
+  function boot() {
+    tries++;
+    discover(tk).then(function (r) {
+      var base = r.origin + "/e/" + tk + "/";
+      return tfetch(base + "app.js?t=" + Date.now(), { headers: H }, 20000).then(function (x) { return x.text(); }).then(function (js) {
+        ls(AK, js);
+        try { localStorage.setItem(CK, JSON.stringify({ e: r.data.e || {}, cur: r.data.cur || null, savedAt: Date.now() })); } catch (e) {}
+        window.__API__ = base; window.__INIT__ = r.data; window.__OFFLINE__ = false;
+        run(js);
+      });
+    }).catch(function () {
+      var js = ls(AK);
+      if (js) {
+        var c = {}; try { c = JSON.parse(ls(CK) || "{}"); } catch (e) {}
+        var o = ls(OK);
+        window.__API__ = o ? o + "/e/" + tk + "/" : "";
+        window.__INIT__ = { e: c.e || {}, cur: c.cur || null }; window.__OFFLINE__ = true;
+        run(js);
+      } else {
+        msg("服务器暂时连不上（第 " + tries + " 次尝试）。页面会每 10 秒自动重试，不用刷新。");
+        setTimeout(boot, 10000);
+      }
+    });
+  }
+  boot();
+})();
+</script></body></html>
